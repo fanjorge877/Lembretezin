@@ -1,0 +1,113 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile information.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "The unique user ID."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "User's email address."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User's display name."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the user was created."
+        }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "Memory": {
+      "title": "Memory",
+      "description": "A memory of where an item was placed.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "The ID of the user who owns this memory."
+        },
+        "item": {
+          "type": "string",
+          "description": "The name of the item (e.g., 'key', 'wallet')."
+        },
+        "location": {
+          "type": "string",
+          "description": "Where the item is located."
+        },
+        "description": {
+          "type": "string",
+          "description": "A detailed description of the memory."
+        },
+        "imageUrl": {
+          "type": "string",
+          "description": "Optional base64 encoded thumbnail of the item."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the memory was created."
+        }
+      },
+      "required": ["userId", "item", "location", "description", "createdAt"]
+    },
+    "Reminder": {
+      "title": "Reminder",
+      "description": "A scheduled reminder for the user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "The ID of the user who owns this reminder."
+        },
+        "task": {
+          "type": "string",
+          "description": "The task to be reminded about."
+        },
+        "triggerTime": {
+          "type": "number",
+          "description": "The timestamp (in milliseconds) when the reminder should trigger."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "completed", "cancelled"],
+          "description": "The current status of the reminder."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the reminder was created."
+        }
+      },
+      "required": ["userId", "task", "triggerTime", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/User"
+      },
+      "description": "Stores user profiles."
+    },
+    "/memories/{memoryId}": {
+      "schema": {
+        "$ref": "#/entities/Memory"
+      },
+      "description": "Stores memories of item locations."
+    },
+    "/reminders/{reminderId}": {
+      "schema": {
+        "$ref": "#/entities/Reminder"
+      },
+      "description": "Stores scheduled reminders."
+    }
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "name": "Memory Assistant",
+  "description": "An app to help you remember where you put things and set voice reminders.",
+  "requestFramePermissions": ["camera", "microphone"]
+}

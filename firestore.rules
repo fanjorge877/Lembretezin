@@ -1,0 +1,157 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: {userId}
+    // Fields:
+    //   - uid: string (required, immutable) - User ID
+    //   - email: string (required, immutable) - User email
+    //   - displayName: string (optional) - User display name
+    //   - createdAt: string (required, immutable) - ISO date string
+    //
+    // Collection: memories
+    // Document ID: auto-generated
+    // Fields:
+    //   - userId: string (required, immutable) - Owner ID
+    //   - item: string (required) - Item name
+    //   - location: string (required) - Item location
+    //   - description: string (required) - Description
+    //   - imageUrl: string (optional) - Base64 image
+    //   - createdAt: string (required, immutable) - ISO date string
+    //
+    // Collection: reminders
+    // Document ID: auto-generated
+    // Fields:
+    //   - userId: string (required, immutable) - Owner ID
+    //   - task: string (required) - Task to remind
+    //   - triggerTime: number (required) - Timestamp in ms
+    //   - status: string (required) - 'pending', 'completed', 'cancelled'
+    //   - createdAt: string (required, immutable) - ISO date string
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() && request.auth.uid == resource.data.userId;
+    }
+
+    function uidUnchanged() {
+      return !('userId' in request.resource.data) || request.resource.data.userId == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('userId' in request.resource.data) || request.resource.data.userId == resource.data.userId;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function validStringLength(field, minLen, maxLen) {
+      return request.resource.data[field] is string &&
+        request.resource.data[field].size() >= minLen &&
+        request.resource.data[field].size() <= maxLen;
+    }
+
+    function isValidOptionalString(field, minLen, maxLen) {
+      return !(field in request.resource.data) ||
+             (request.resource.data[field] is string &&
+              request.resource.data[field].size() >= minLen &&
+              request.resource.data[field].size() <= maxLen);
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidDateString(dateStr) {
+      return dateStr is string &&
+        dateStr.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}.*Z?$");
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUser(data) {
+      return hasOnlyAllowedFields(['uid', 'email', 'displayName', 'createdAt']) &&
+             data.uid is string && data.uid == request.auth.uid &&
+             data.email is string && isValidEmail(data.email) &&
+             isValidOptionalString('displayName', 0, 100) &&
+             data.createdAt is string && isValidDateString(data.createdAt);
+    }
+
+    function isValidMemory(data) {
+      return hasOnlyAllowedFields(['userId', 'item', 'location', 'description', 'imageUrl', 'createdAt']) &&
+             data.userId is string && data.userId == request.auth.uid &&
+             validStringLength('item', 1, 200) &&
+             validStringLength('location', 1, 500) &&
+             validStringLength('description', 1, 2000) &&
+             isValidOptionalString('imageUrl', 0, 900000) &&
+             data.createdAt is string && isValidDateString(data.createdAt);
+    }
+
+    function isValidReminder(data) {
+      return hasOnlyAllowedFields(['userId', 'task', 'triggerTime', 'status', 'createdAt']) &&
+             data.userId is string && data.userId == request.auth.uid &&
+             validStringLength('task', 1, 500) &&
+             data.triggerTime is number &&
+             data.status in ['pending', 'completed', 'cancelled'] &&
+             data.createdAt is string && isValidDateString(data.createdAt);
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidUser(request.resource.data);
+      allow update: if isOwner(userId) && isValidUser(request.resource.data) &&
+                    areImmutableFieldsUnchanged(['uid', 'email', 'createdAt']);
+      allow delete: if false;
+    }
+
+    match /memories/{memoryId} {
+      allow read: if isDocOwner();
+      allow create: if isAuthenticated() && isValidMemory(request.resource.data);
+      allow update: if isDocOwner() && isValidMemory(request.resource.data) &&
+                    areImmutableFieldsUnchanged(['userId', 'createdAt']);
+      allow delete: if isDocOwner();
+    }
+
+    match /reminders/{reminderId} {
+      allow read: if isDocOwner();
+      allow create: if isAuthenticated() && isValidReminder(request.resource.data);
+      allow update: if isDocOwner() && isValidReminder(request.resource.data) &&
+                    areImmutableFieldsUnchanged(['userId', 'createdAt']);
+      allow delete: if isDocOwner();
+    }
+  }
+}
